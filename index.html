@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Deskface — Flip Clock &amp; Focus Timer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#12141a;
+    --bg-2:#0c0d11;
+    --card-bg:#1e212b;
+    --card-shadow:rgba(0,0,0,.45);
+    --text-primary:#f4efe7;
+    --text-muted:rgba(244,239,231,.42);
+    --text-faint:rgba(244,239,231,.22);
+    --accent-work:#e0a458;
+    --accent-break:#7c9885;
+    --accent-end:#e07856;
+    --divider:rgba(244,239,231,.09);
+    --panel-bg:#181a22;
+    --panel-border:rgba(244,239,231,.08);
+  }
+
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    min-height:100dvh;
+    background:
+      radial-gradient(ellipse at 50% 35%, rgba(224,164,88,0.05), transparent 60%),
+      var(--bg);
+    color:var(--text-primary);
+    font-family:'Inter',sans-serif;
+    overflow:hidden;
+    -webkit-tap-highlight-color:transparent;
+    user-select:none;
+  }
+
+  /* ---------- Stage ---------- */
+  .stage{
+    height:100dvh;
+    width:100vw;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:clamp(10px,2vh,22px);
+  }
+
+  .clock{
+    display:flex;
+    align-items:center;
+    gap:clamp(6px,1.4vw,18px);
+  }
+
+  .digit-group{display:flex;gap:clamp(4px,1vw,10px);}
+
+  .colon{
+    font-family:'Space Grotesk',sans-serif;
+    font-weight:700;
+    font-size:clamp(32px,7vw,90px);
+    color:var(--text-muted);
+    transform:translateY(-2%);
+    animation:breathe 2s ease-in-out infinite;
+  }
+  @keyframes breathe{0%,100%{opacity:.35;}50%{opacity:.9;}}
+
+  .flip-card{
+    position:relative;
+    width:clamp(54px,11.5vw,128px);
+    height:clamp(82px,17.5vw,196px);
+    perspective:600px;
+  }
+  .card-inner{
+    position:relative;
+    width:100%;height:100%;
+    transform-style:preserve-3d;
+    transition:transform .55s cubic-bezier(.45,0,.2,1);
+  }
+  .card-inner.flipped{transform:rotateX(-180deg);}
+  .face{
+    position:absolute;inset:0;
+    display:flex;align-items:center;justify-content:center;
+    backface-visibility:hidden;
+    border-radius:14px;
+    background:linear-gradient(180deg, #232633 0%, var(--card-bg) 100%);
+    box-shadow:0 14px 28px var(--card-shadow), inset 0 1px 0 rgba(255,255,255,.05);
+  }
+  .face.back{transform:rotateX(180deg);}
+  .face span{
+    font-family:'Space Grotesk',sans-serif;
+    font-weight:700;
+    font-variant-numeric:tabular-nums;
+    font-size:clamp(38px,8.6vw,104px);
+    color:var(--text-primary);
+    line-height:1;
+  }
+  .seam{
+    position:absolute;top:50%;left:5%;right:5%;height:1px;
+    background:var(--divider);
+    z-index:2;pointer-events:none;
+  }
+
+  .meridiem{
+    font-family:'Inter',sans-serif;
+    font-size:clamp(11px,1.6vw,15px);
+    letter-spacing:.12em;
+    color:var(--text-muted);
+    align-self:flex-end;
+    margin-bottom:clamp(8px,2vh,18px);
+    margin-left:2px;
+    min-width:2.4em;
+  }
+
+  /* ---------- Timer readout ---------- */
+  .timer-readout{
+    display:none;
+    flex-direction:column;
+    align-items:center;
+    gap:2px;
+    opacity:.55;
+    transition:opacity .3s ease;
+  }
+  .timer-readout.active{display:flex;}
+  .timer-readout.flash{animation:flashPulse .5s ease;}
+  .timer-readout.ending{animation:finishPulse .8s ease;}
+  @keyframes flashPulse{0%{opacity:.55;}30%{opacity:1;}100%{opacity:.55;}}
+  @keyframes finishPulse{0%{opacity:.55;transform:scale(1);}35%{opacity:1;transform:scale(1.04);}70%{opacity:.9;transform:scale(1.02);}100%{opacity:.65;transform:scale(1);}}
+
+  .timer-label{
+    font-size:clamp(10px,1.4vw,12px);
+    letter-spacing:.22em;
+    color:var(--accent-work);
+    font-weight:600;
+  }
+  .timer-readout.on-break .timer-label{color:var(--accent-break);} 
+  .timer-readout.elapsed .timer-label{color:var(--accent-end);}
+
+  .timer-time{
+    font-family:'Space Grotesk',sans-serif;
+    font-size:clamp(20px,3.4vw,40px);
+    font-weight:500;
+    font-variant-numeric:tabular-nums;
+    color:var(--text-primary);
+  }
+
+  .timer-sub{
+    font-size:clamp(10px,1.2vw,12px);
+    color:var(--text-faint);
+    letter-spacing:.04em;
+  }
+
+  /* ---------- Timer controls (pause/resume/reset/dismiss) ---------- */
+  .timer-controls{
+    display:none;
+    gap:10px;
+    margin-top:4px;
+  }
+  .timer-controls.active{display:flex;}
+  .ctl-btn{
+    border:1px solid var(--panel-border);
+    background:rgba(244,239,231,.04);
+    color:var(--text-muted);
+    font-family:'Inter',sans-serif;
+    font-size:12px;
+    letter-spacing:.06em;
+    padding:8px 16px;
+    border-radius:999px;
+    cursor:pointer;
+  }
+  .ctl-btn:hover{color:var(--text-primary);border-color:rgba(244,239,231,.2);}
+  .ctl-btn.dismiss{
+    color:var(--accent-end);
+    border-color:rgba(224,120,86,.4);
+    background:rgba(224,120,86,.08);
+  }
+
+  /* ---------- Corner icon buttons ---------- */
+  .icon-btn{
+    position:fixed;
+    bottom:18px;
+    width:42px;height:42px;
+    border-radius:50%;
+    border:1px solid var(--panel-border);
+    background:rgba(244,239,231,.04);
+    color:var(--text-muted);
+    font-size:17px;
+    display:flex;align-items:center;justify-content:center;
+    cursor:pointer;
+    transition:opacity .25s ease;
+    opacity:.35;
+    z-index:5;
+  }
+  .icon-btn:hover, .icon-btn:focus-visible{opacity:1;color:var(--text-primary);}
+  .fullscreen-btn{left:18px;}
+  .settings-btn{right:18px;}
+
+  /* ---------- Settings panel ---------- */
+  .settings-panel{
+    position:fixed;
+    inset:0;
+    background:rgba(12,13,17,.72);
+    backdrop-filter:blur(6px);
+    display:none;
+    align-items:center;
+    justify-content:center;
+    z-index:10;
+  }
+  .settings-panel.open{display:flex;}
+  .panel-card{
+    width:min(380px,86vw);
+    background:var(--panel-bg);
+    border:1px solid var(--panel-border);
+    border-radius:18px;
+    padding:26px 24px;
+  }
+  .panel-card h2{
+    margin:0 0 18px;
+    font-size:15px;
+    font-weight:600;
+    letter-spacing:.08em;
+    text-transform:uppercase;
+    color:var(--text-muted);
+  }
+  .field{margin-bottom:16px;}
+  .field label{
+    display:block;
+    font-size:12px;
+    color:var(--text-muted);
+    margin-bottom:6px;
+    letter-spacing:.03em;
+  }
+  .field input[type="number"]{
+    width:100%;
+    background:var(--bg);
+    border:1px solid var(--panel-border);
+    color:var(--text-primary);
+    font-family:'Space Grotesk',sans-serif;
+    font-size:20px;
+    border-radius:10px;
+    padding:10px 12px;
+  }
+  .checkbox-row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    font-size:13px;
+    color:var(--text-primary);
+    cursor:pointer;
+  }
+  .checkbox-row input{width:17px;height:17px;accent-color:var(--accent-work);}
+  .checkbox-row.disabled{opacity:.35;cursor:not-allowed;}
+  .hint{
+    font-size:11px;
+    color:var(--text-faint);
+    margin:8px 0 0;
+    line-height:1.5;
+  }
+  .panel-actions{
+    display:flex;
+    gap:10px;
+    margin-top:22px;
+  }
+  .panel-actions button{
+    flex:1;
+    padding:11px 0;
+    border-radius:10px;
+    border:1px solid var(--panel-border);
+    font-family:'Inter',sans-serif;
+    font-size:13px;
+    font-weight:600;
+    letter-spacing:.03em;
+    cursor:pointer;
+  }
+  #startBtn{background:var(--accent-work);border-color:var(--accent-work);color:#1a1306;}
+  .ghost{background:transparent;color:var(--text-muted);}
+
+  .running-summary{
+    font-size:13px;
+    color:var(--text-muted);
+    line-height:1.7;
+    margin-bottom:18px;
+  }
+  .running-summary b{color:var(--text-primary);}
+
+  /* ---------- Rotate overlay ---------- */
+  .rotate-overlay{
+    position:fixed;inset:0;
+    background:var(--bg-2);
+    display:none;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:14px;
+    z-index:20;
+    text-align:center;
+    padding:30px;
+  }
+  @media (orientation:portrait){
+    .rotate-overlay{display:flex;}
+  }
+  .rotate-icon{font-size:40px;animation:rotateHint 1.6s ease-in-out infinite;}
+  @keyframes rotateHint{0%,100%{transform:rotate(0deg);}50%{transform:rotate(-90deg);}}
+  .rotate-overlay p{
+    color:var(--text-muted);
+    font-size:13px;
+    max-width:240px;
+    line-height:1.6;
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    .card-inner{transition:none;}
+    .colon{animation:none;opacity:.7;}
+    .rotate-icon{animation:none;}
+  }
+</style>
+</head>
+<body>
+
+  <div class="rotate-overlay" id="rotateOverlay">
+    <div class="rotate-icon">⟲</div>
+    <p>Rotate your phone to landscape and rest it on its stand.</p>
+  </div>
+
+  <main class="stage">
+    <div class="clock" id="clockFace" title="Tap to switch 12 / 24 hour">
+      <div class="digit-group">
+        <div class="flip-card"><div class="card-inner" data-key="h1"><div class="face front"><span>0</span></div><div class="face back"><span>0</span></div></div><div class="seam"></div></div>
+        <div class="flip-card"><div class="card-inner" data-key="h2"><div class="face front"><span>0</span></div><div class="face back"><span>0</span></div></div><div class="seam"></div></div>
+      </div>
+      <div class="colon">:</div>
+      <div class="digit-group">
+        <div class="flip-card"><div class="card-inner" data-key="m1"><div class="face front"><span>0</span></div><div class="face back"><span>0</span></div></div><div class="seam"></div></div>
+        <div class="flip-card"><div class="card-inner" data-key="m2"><div class="face front"><span>0</span></div><div class="face back"><span>0</span></div></div><div class="seam"></div></div>
+      </div>
+      <div class="meridiem" id="meridiem"></div>
+    </div>
+
+    <div class="timer-readout" id="timerReadout">
+      <div class="timer-label" id="timerLabel">FOCUS</div>
+      <div class="timer-time" id="timerTime">00:00</div>
+      <div class="timer-sub" id="timerSub"></div>
+    </div>
+
+    <div class="timer-controls" id="timerControls">
+      <button class="ctl-btn" id="pauseResumeBtn">Pause</button>
+      <button class="ctl-btn" id="resetBtn">Reset</button>
+    </div>
+  </main>
+
+  <button class="icon-btn fullscreen-btn" id="fullscreenBtn" aria-label="Toggle fullscreen">⤢</button>
+  <button class="icon-btn settings-btn" id="settingsBtn" aria-label="Focus timer settings">⏱</button>
+
+  <div class="settings-panel" id="settingsPanel">
+    <div class="panel-card" id="panelCard"></div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ============ FLIP CLOCK ============ */
+  var cards = {
+    h1: document.querySelector('[data-key="h1"]'),
+    h2: document.querySelector('[data-key="h2"]'),
+    m1: document.querySelector('[data-key="m1"]'),
+    m2: document.querySelector('[data-key="m2"]')
+  };
+  var is24Hour = true;
+  var meridiemEl = document.getElementById('meridiem');
+  var clockFace = document.getElementById('clockFace');
+
+  function setDigit(cardInner, value, animate){
+    var front = cardInner.querySelector('.face.front span');
+    var back  = cardInner.querySelector('.face.back span');
+    if(front.textContent === value) return;
+    if(!animate){
+      front.textContent = value;
+      back.textContent = value;
+      return;
+    }
+    back.textContent = value;
+    cardInner.classList.add('flipped');
+    function onEnd(e){
+      if(e.propertyName !== 'transform') return;
+      front.textContent = value;
+      cardInner.style.transition = 'none';
+      cardInner.classList.remove('flipped');
+      // force reflow then restore transition
+      void cardInner.offsetWidth;
+      cardInner.style.transition = '';
+      cardInner.removeEventListener('transitionend', onEnd);
+    }
+    cardInner.addEventListener('transitionend', onEnd);
+  }
+
+  function renderClock(animate){
+    var now = new Date();
+    var h = now.getHours();
+    var m = now.getMinutes();
+    var suffix = '';
+    if(!is24Hour){
+      suffix = h >= 12 ? 'PM' : 'AM';
+      h = h % 12;
+      if(h === 0) h = 12;
+    }
+    var hh = String(h).padStart(2,'0');
+    var mm = String(m).padStart(2,'0');
+    setDigit(cards.h1, hh[0], animate);
+    setDigit(cards.h2, hh[1], animate);
+    setDigit(cards.m1, mm[0], animate);
+    setDigit(cards.m2, mm[1], animate);
+    meridiemEl.textContent = suffix;
+  }
+
+  clockFace.addEventListener('click', function(){
+    is24Hour = !is24Hour;
+    renderClock(false);
+  });
+
+  renderClock(false);
+  setInterval(function(){ renderClock(true); }, 1000);
+
+  /* ============ TIMER STATE MACHINE ============ */
+  var WORK_BLOCK = 30 * 60;   // seconds
+  var BREAK_BLOCK = 5 * 60;   // seconds
+
+  var timer = {
+    segments: [],
+    index: -1,
+    remaining: 0,
+    elapsedSeconds: 0,
+    state: 'idle',   // idle | running | paused | elapsed
+    breaksEnabled: false,
+    totalMinutesSet: 30,
+    intervalId: null
+  };
+
+  var timerReadout = document.getElementById('timerReadout');
+  var timerLabel = document.getElementById('timerLabel');
+  var timerTime = document.getElementById('timerTime');
+  var timerSub = document.getElementById('timerSub');
+  var timerControls = document.getElementById('timerControls');
+  var pauseResumeBtn = document.getElementById('pauseResumeBtn');
+  var resetBtn = document.getElementById('resetBtn');
+
+  function buildSegments(totalMinutes, breaksEnabled){
+    var remaining = totalMinutes * 60;
+    var segs = [];
+    while(remaining > 0){
+      var block = Math.min(WORK_BLOCK, remaining);
+      segs.push({ type:'work', seconds: block });
+      remaining -= block;
+      if(breaksEnabled && remaining > 0){
+        segs.push({ type:'break', seconds: BREAK_BLOCK });
+      }
+    }
+    return segs;
+  }
+
+  function fmtMMSS(totalSeconds){
+    var m = Math.floor(totalSeconds / 60);
+    var s = totalSeconds % 60;
+    return String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+  }
+
+  function vibrate(pattern){
+    if(navigator.vibrate){ try{ navigator.vibrate(pattern); }catch(e){} }
+  }
+
+  function segmentsSummary(segs){
+    var work = segs.filter(function(s){return s.type==='work';}).length;
+    var brk = segs.filter(function(s){return s.type==='break';}).length;
+    if(brk === 0) return work + ' focus block' + (work>1?'s':'') + ', no breaks';
+    return work + ' focus block' + (work>1?'s':'') + ' · ' + brk + ' break' + (brk>1?'s':'') + ' of 5 min';
+  }
+
+  function startTimer(minutes, breaksEnabled){
+    timer.totalMinutesSet = minutes;
+    timer.breaksEnabled = breaksEnabled;
+    timer.segments = buildSegments(minutes, breaksEnabled);
+    timer.index = 0;
+    timer.remaining = timer.segments[0].seconds;
+    timer.elapsedSeconds = 0;
+    timer.state = 'running';
+    requestWakeLock();
+    clearInterval(timer.intervalId);
+    timer.intervalId = setInterval(tick, 1000);
+    updateTimerUI();
+    closeSettingsPanel();
+  }
+
+  function tick(){
+    if(timer.state === 'running'){
+      timer.remaining--;
+      if(timer.remaining <= 0){
+        onSegmentEnd();
+      } else {
+        updateTimerUI();
+      }
+      return;
+    }
+    if(timer.state === 'elapsed'){
+      timer.elapsedSeconds++;
+      updateTimerUI();
+    }
+  }
+
+  function onSegmentEnd(){
+    var endedType = timer.segments[timer.index].type;
+    timer.index++;
+    if(timer.index >= timer.segments.length){
+      finishTimer();
+      return;
+    }
+    vibrate(endedType === 'work' ? [120,80,120] : [200]);
+    flashReadout();
+    timer.remaining = timer.segments[timer.index].seconds;
+    updateTimerUI();
+  }
+
+  function finishTimer(){
+    clearInterval(timer.intervalId);
+    timer.state = 'elapsed';
+    timer.elapsedSeconds = 0;
+    vibrate([200,100,200,100,400]);
+    timerReadout.classList.remove('flash','ending');
+    void timerReadout.offsetWidth;
+    timerReadout.classList.add('ending');
+    timer.intervalId = setInterval(tick, 1000);
+    setTimeout(function(){
+      timerReadout.classList.remove('ending');
+    }, 800);
+    updateTimerUI();
+  }
+
+  function flashReadout(){
+    timerReadout.classList.remove('flash');
+    void timerReadout.offsetWidth;
+    timerReadout.classList.add('flash');
+  }
+
+  function pauseResumeTimer(){
+    if(timer.state === 'running'){
+      timer.state = 'paused';
+      clearInterval(timer.intervalId);
+    } else if(timer.state === 'paused'){
+      timer.state = 'running';
+      timer.intervalId = setInterval(tick, 1000);
+    }
+    updateTimerUI();
+  }
+
+  function resetTimer(){
+    clearInterval(timer.intervalId);
+    timer.state = 'idle';
+    timer.segments = [];
+    timer.index = -1;
+    timer.remaining = 0;
+    timer.elapsedSeconds = 0;
+    updateTimerUI();
+  }
+
+  function dismissTimer(){
+    resetTimer();
+  }
+
+  function updateTimerUI(){
+    if(timer.state === 'idle'){
+      timerReadout.classList.remove('active','on-break','elapsed','finished','ending');
+      timerControls.classList.remove('active');
+      return;
+    }
+    timerReadout.classList.add('active');
+    timerControls.classList.add('active');
+
+    if(timer.state === 'elapsed'){
+      timerReadout.classList.add('elapsed');
+      timerReadout.classList.remove('on-break','finished','ending');
+      timerLabel.textContent = 'ELAPSED';
+      timerTime.textContent = fmtMMSS(timer.elapsedSeconds);
+      timerSub.textContent = 'Since timer ended';
+
+      timerControls.innerHTML = '';
+      var resetAgainBtn = document.createElement('button');
+      resetAgainBtn.className = 'ctl-btn';
+      resetAgainBtn.textContent = 'Reset';
+      resetAgainBtn.addEventListener('click', resetTimer);
+      timerControls.appendChild(resetAgainBtn);
+
+      var dismissBtn = document.createElement('button');
+      dismissBtn.className = 'ctl-btn dismiss';
+      dismissBtn.textContent = 'Dismiss';
+      dismissBtn.addEventListener('click', dismissTimer);
+      timerControls.appendChild(dismissBtn);
+      return;
+    }
+
+    timerReadout.classList.remove('elapsed');
+    var seg = timer.segments[timer.index];
+    var onBreak = seg.type === 'break';
+    timerReadout.classList.toggle('on-break', onBreak);
+    timerReadout.classList.remove('finished');
+    timerLabel.textContent = onBreak ? 'BREAK' : 'FOCUS';
+    timerTime.textContent = fmtMMSS(Math.max(timer.remaining,0));
+
+    var blocksLeft = timer.segments.length - timer.index - 1;
+    timerSub.textContent = timer.state === 'paused'
+      ? 'Paused'
+      : (blocksLeft > 0 ? blocksLeft + ' segment' + (blocksLeft>1?'s':'') + ' remaining' : 'Final segment');
+
+    // rebuild controls for running/paused state
+    timerControls.innerHTML = '';
+    timerControls.appendChild(pauseResumeBtn);
+    timerControls.appendChild(resetBtn);
+    pauseResumeBtn.textContent = timer.state === 'paused' ? 'Resume' : 'Pause';
+  }
+
+  pauseResumeBtn.addEventListener('click', pauseResumeTimer);
+  resetBtn.addEventListener('click', resetTimer);
+
+  /* ============ SETTINGS PANEL ============ */
+  var settingsPanel = document.getElementById('settingsPanel');
+  var panelCard = document.getElementById('panelCard');
+  var settingsBtn = document.getElementById('settingsBtn');
+
+  function renderSetupForm(){
+    panelCard.innerHTML =
+      '<h2>Focus timer</h2>' +
+      '<div class="field">' +
+        '<label for="minutesInput">Minutes</label>' +
+        '<input type="number" id="minutesInput" min="1" max="240" value="' + timer.totalMinutesSet + '">' +
+      '</div>' +
+      '<label class="checkbox-row" id="breaksRow">' +
+        '<input type="checkbox" id="breaksToggle"> Allow breaks (5 min every 30 min)' +
+      '</label>' +
+      '<p class="hint" id="breaksHint"></p>' +
+      '<div class="panel-actions">' +
+        '<button id="startBtn">Start</button>' +
+        '<button id="cancelBtn" class="ghost">Cancel</button>' +
+      '</div>';
+
+    var minutesInput = document.getElementById('minutesInput');
+    var breaksToggle = document.getElementById('breaksToggle');
+    var breaksRow = document.getElementById('breaksRow');
+    var breaksHint = document.getElementById('breaksHint');
+    var startBtn = document.getElementById('startBtn');
+    var cancelBtn = document.getElementById('cancelBtn');
+
+    function syncBreaksAvailability(){
+      var mins = parseInt(minutesInput.value, 10) || 0;
+      var eligible = mins >= 30;
+      breaksToggle.disabled = !eligible;
+      breaksRow.classList.toggle('disabled', !eligible);
+      if(!eligible) breaksToggle.checked = false;
+      breaksHint.textContent = eligible
+        ? Math.floor(mins/30) + ' break' + (Math.floor(mins/30)>1?'s':'') + ' of 5 min available if enabled.'
+        : 'Set at least 30 minutes to unlock breaks.';
+    }
+    syncBreaksAvailability();
+    minutesInput.addEventListener('input', syncBreaksAvailability);
+
+    startBtn.addEventListener('click', function(){
+      var mins = parseInt(minutesInput.value, 10);
+      if(!mins || mins < 1) return;
+      startTimer(mins, breaksToggle.checked);
+    });
+    cancelBtn.addEventListener('click', closeSettingsPanel);
+  }
+
+  function renderRunningPanel(){
+    panelCard.innerHTML =
+      '<h2>Focus timer</h2>' +
+      '<div class="running-summary">' +
+        '<b>' + timer.totalMinutesSet + ' min</b> session<br>' +
+        segmentsSummary(timer.segments) +
+      '</div>' +
+      '<div class="panel-actions">' +
+        '<button id="panelPauseResume" class="ghost"></button>' +
+        '<button id="panelReset" class="ghost">Reset</button>' +
+      '</div>' +
+      '<div class="panel-actions" style="margin-top:8px;">' +
+        '<button id="panelClose" class="ghost">Close</button>' +
+      '</div>';
+    var panelPauseResume = document.getElementById('panelPauseResume');
+    panelPauseResume.textContent = timer.state === 'paused' ? 'Resume' : 'Pause';
+    panelPauseResume.addEventListener('click', function(){ pauseResumeTimer(); closeSettingsPanel(); });
+    document.getElementById('panelReset').addEventListener('click', function(){ resetTimer(); closeSettingsPanel(); });
+    document.getElementById('panelClose').addEventListener('click', closeSettingsPanel);
+  }
+
+  function openSettingsPanel(){
+    if(timer.state === 'running' || timer.state === 'paused' || timer.state === 'elapsed'){
+      renderRunningPanel();
+    } else {
+      renderSetupForm();
+    }
+    settingsPanel.classList.add('open');
+  }
+  function closeSettingsPanel(){
+    settingsPanel.classList.remove('open');
+  }
+  settingsBtn.addEventListener('click', openSettingsPanel);
+  settingsPanel.addEventListener('click', function(e){
+    if(e.target === settingsPanel) closeSettingsPanel();
+  });
+
+  /* ============ FULLSCREEN ============ */
+  var fullscreenBtn = document.getElementById('fullscreenBtn');
+  fullscreenBtn.addEventListener('click', function(){
+    if(!document.fullscreenElement){
+      document.documentElement.requestFullscreen().catch(function(){});
+      try{
+        if(screen.orientation && screen.orientation.lock){
+          screen.orientation.lock('landscape').catch(function(){});
+        }
+      }catch(e){}
+    } else {
+      document.exitFullscreen();
+    }
+  });
+
+  /* ============ WAKE LOCK ============ */
+  var wakeLock = null;
+  async function requestWakeLock(){
+    if(!('wakeLock' in navigator)) return;
+    try{
+      wakeLock = await navigator.wakeLock.request('screen');
+    }catch(e){ /* ignore — often requires fullscreen/user gesture on some browsers */ }
+  }
+  document.addEventListener('visibilitychange', function(){
+    if(wakeLock !== null && document.visibilityState === 'visible' &&
+       (timer.state === 'running' || timer.state === 'paused')){
+      requestWakeLock();
+    }
+  });
+  // also try to acquire on first user tap anywhere, so the clock itself stays awake
+  document.body.addEventListener('click', function once(){
+    requestWakeLock();
+    document.body.removeEventListener('click', once);
+  });
+
+})();
+</script>
+</body>
+</html>
